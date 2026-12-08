@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use emmylua_code_analysis::{
-    EmmyLuaAnalysis, WorkspaceFolder, build_workspace_folders, collect_workspace_files,
-    load_configs,
+    EmmyLuaAnalysis, LuaFileInfo, WorkspaceFolder, build_workspace_folders,
+    collect_workspace_files, load_configs,
 };
 use fern::Dispatch;
 use log::LevelFilter;
@@ -37,7 +37,7 @@ pub fn setup_logger(verbose: bool) {
                     message.to_string()
                 },
                 reset
-            ))
+            ));
         })
         .level(if verbose {
             LevelFilter::Info
@@ -50,9 +50,7 @@ pub fn setup_logger(verbose: bool) {
 }
 
 fn root_from_configs(config_paths: &[PathBuf], fallback: &Path) -> PathBuf {
-    if config_paths.len() != 1 {
-        fallback.to_path_buf()
-    } else {
+    if config_paths.len() == 1 {
         let config_path = &config_paths[0];
         match config_path.canonicalize() {
             Ok(path) => path.parent().unwrap_or(fallback).to_path_buf(),
@@ -65,6 +63,8 @@ fn root_from_configs(config_paths: &[PathBuf], fallback: &Path) -> PathBuf {
                 fallback.to_path_buf()
             }
         }
+    } else {
+        fallback.to_path_buf()
     }
 }
 
@@ -134,7 +134,7 @@ pub fn load_workspace(
     );
     let files = file_infos
         .into_iter()
-        .map(|file| file.into_tuple())
+        .map(LuaFileInfo::into_tuple)
         .collect();
     analysis.update_files_by_path(files);
 

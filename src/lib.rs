@@ -1,3 +1,6 @@
+#![warn(clippy::pedantic)]
+#![allow(clippy::missing_errors_doc)]
+
 pub mod cli;
 pub mod emitter;
 pub mod extract;

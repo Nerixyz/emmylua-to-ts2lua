@@ -9,7 +9,7 @@ use clap::Parser;
     about = "Convert EmmyLua metadata files into TypeScriptToLua (.d.ts) declarations"
 )]
 pub struct CliArgs {
-    /// Path to the EmmyLua workspace directory
+    /// Path to the ``EmmyLua`` workspace directory
     pub workspace: PathBuf,
 
     /// Path to the output .d.ts file

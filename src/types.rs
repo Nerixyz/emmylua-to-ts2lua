@@ -19,6 +19,7 @@ pub struct TypeConverter<'a> {
 }
 
 impl<'a> TypeConverter<'a> {
+    #[must_use]
     pub fn new(db: &'a SemanticDatabase) -> Self {
         Self {
             db,
@@ -27,15 +28,17 @@ impl<'a> TypeConverter<'a> {
         }
     }
 
+    #[must_use]
     pub fn with_self_type(mut self, self_type: Option<String>) -> Self {
         self.self_type = self_type;
         self
     }
 
+    #[must_use]
+    #[allow(clippy::too_many_lines)]
     pub fn convert(&mut self, ty: &LuaType) -> TsType {
         match ty {
             LuaType::Unknown => TsType::Keyword("unknown"),
-            LuaType::Any => TsType::Keyword("any"),
             LuaType::Nil => TsType::Keyword("null"),
             LuaType::Never => TsType::Keyword("never"),
             LuaType::Boolean => TsType::Keyword("boolean"),
@@ -59,7 +62,9 @@ impl<'a> TypeConverter<'a> {
                 }],
                 return_type: Box::new(TsType::Keyword("any")),
             },
-            LuaType::Thread | LuaType::Io | LuaType::Global => TsType::Keyword("any"),
+            LuaType::Any | LuaType::Thread | LuaType::Io | LuaType::Global => {
+                TsType::Keyword("any")
+            }
             LuaType::SelfInfer => match &self.self_type {
                 Some(name) => TsType::Named {
                     full_name: name.clone(),
@@ -99,12 +104,10 @@ impl<'a> TypeConverter<'a> {
             LuaType::TableGeneric(params) => {
                 let k = params
                     .first()
-                    .map(|t| self.convert(t))
-                    .unwrap_or(TsType::Keyword("any"));
+                    .map_or(TsType::Keyword("any"), |t| self.convert(t));
                 let v = params
                     .get(1)
-                    .map(|t| self.convert(t))
-                    .unwrap_or(TsType::Keyword("any"));
+                    .map_or(TsType::Keyword("any"), |t| self.convert(t));
                 TsType::Record(Box::new(k), Box::new(v))
             }
             LuaType::Object(obj) => self.convert_object(obj),
@@ -165,7 +168,7 @@ impl<'a> TypeConverter<'a> {
                 let members = model.members_of_owner(&owner);
                 let facts = model.file_facts();
                 let mut fields = Vec::new();
-                for m_ref in members.iter() {
+                for m_ref in &members {
                     if let Some(member_ty) = model.type_of_member(&m_ref.id) {
                         let member = facts.and_then(|f| f.member_by_id(&m_ref.id));
                         let key = match member.map(|m| &m.key) {
@@ -224,10 +227,9 @@ impl<'a> TypeConverter<'a> {
             }
             "any" => return TsType::Keyword("any"),
             "boolean" => return TsType::Keyword("boolean"),
-            "integer" => return TsType::Keyword("number"),
             "never" => return TsType::Keyword("never"),
             "nil" => return TsType::Keyword("null"),
-            "number" => return TsType::Keyword("number"),
+            "integer" | "number" => return TsType::Keyword("number"),
             "object" => return TsType::Keyword("object"),
             "string" => return TsType::Keyword("string"),
             "unknown" => return TsType::Keyword("unknown"),
@@ -316,8 +318,7 @@ impl<'a> TypeConverter<'a> {
             if func.is_colon_define() && idx == 0 && name == "self" {
                 continue;
             }
-            let is_vararg = name == "..."
-                || (func.is_variadic() && idx + 1 == raw_params.len() && name == "...");
+            let is_vararg = name == "...";
             if is_vararg {
                 let elem_ty = self.convert_vararg_element_type(opt_ty.as_ref());
                 params.push(TsParam {
@@ -329,8 +330,7 @@ impl<'a> TypeConverter<'a> {
             } else {
                 let raw_ty = opt_ty
                     .as_ref()
-                    .map(|t| self.convert(t))
-                    .unwrap_or(TsType::Keyword("any"));
+                    .map_or(TsType::Keyword("any"), |t| self.convert(t));
                 let (ty, is_nullable) = split_nullable_type(&raw_ty);
                 params.push(TsParam {
                     name: sanitize_param_name(name),
@@ -370,7 +370,7 @@ impl<'a> TypeConverter<'a> {
     ) -> (Vec<TsParam>, TsType, Vec<TsGenericParam>) {
         let docs = sig.docs.as_deref();
         let file_id = sig.file_id;
-        let doc_generics = docs.map(|d| d.generic_params.as_slice()).unwrap_or(&[]);
+        let doc_generics = docs.map_or(&[][..], |d| d.generic_params.as_slice());
 
         let generics: Vec<TsGenericParam> = doc_generics
             .iter()
@@ -427,9 +427,8 @@ impl<'a> TypeConverter<'a> {
             } else {
                 let converted = self.convert(&lua_ty);
                 // Check if the doc annotation literally wrote `| nil` vs `?`
-                let explicit_nil_union = param_doc
-                    .map(|syn| has_explicit_nil_in_doc_type(model, file_id, syn))
-                    .unwrap_or(false);
+                let explicit_nil_union =
+                    param_doc.is_some_and(|syn| has_explicit_nil_in_doc_type(model, file_id, syn));
 
                 let (ty, has_null) = if is_nullable_tag && !explicit_nil_union {
                     (strip_null_from_type(&converted), true)
@@ -543,6 +542,7 @@ pub fn is_field_tag_optional(
 }
 
 /// Inspects a `---@type`, `---@field`, or `---@param` type syntax node to see if `nil` was explicitly included in the type itself.
+#[must_use]
 pub fn has_explicit_nil_in_doc_type(
     model: &SemanticModel,
     file_id: emmylua_code_analysis::FileId,
@@ -578,6 +578,9 @@ fn doc_type_has_explicit_nil(doc_ty: &LuaDocType) -> bool {
     }
 }
 
+/// Returns the type and whether it is nullable.
+#[must_use]
+#[expect(clippy::missing_panics_doc, reason = ".expect with checked size")]
 pub fn split_nullable_type(ty: &TsType) -> (TsType, bool) {
     match ty {
         TsType::Union(parts) => {
@@ -601,10 +604,13 @@ pub fn split_nullable_type(ty: &TsType) -> (TsType, bool) {
     }
 }
 
+#[must_use]
 pub fn strip_null_from_type(ty: &TsType) -> TsType {
     split_nullable_type(ty).0
 }
 
+#[must_use]
+#[expect(clippy::missing_panics_doc, reason = ".expect with checked size")]
 pub fn simplify_union(parts: Vec<TsType>) -> TsType {
     let mut flat = Vec::new();
     for p in parts {
@@ -634,6 +640,7 @@ pub fn simplify_union(parts: Vec<TsType>) -> TsType {
     }
 }
 
+#[must_use]
 pub fn sanitize_param_name(name: &str) -> String {
     match name {
         "function" => "func".to_string(),

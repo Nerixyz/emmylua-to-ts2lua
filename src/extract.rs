@@ -17,6 +17,7 @@ use crate::types::{
     TypeConverter, has_explicit_nil_in_doc_type, is_field_tag_optional, strip_null_from_type,
 };
 
+#[must_use]
 pub fn extract_ts_file(analysis: &EmmyLuaAnalysis) -> TsFile {
     let db = &analysis.db;
     let mut file_ids = db.file_ids();
@@ -31,12 +32,12 @@ pub fn extract_ts_file(analysis: &EmmyLuaAnalysis) -> TsFile {
     let mut ts_file = TsFile::default();
 
     // Collect workspace declarations across all main workspace files.
-    let mut type_defs_by_name: BTreeMap<String, Vec<TypeDef>> = BTreeMap::new();
-    let mut member_sources: HashMap<SemanticId, Vec<(FileId, Member)>> = HashMap::new();
-    let mut signature_sources: HashMap<LuaSyntaxId, (FileId, Signature)> = HashMap::new();
-    let mut global_decls: Vec<(FileId, Decl)> = Vec::new();
-    let mut decls_by_owner_syntax: HashMap<LuaSyntaxId, Vec<(FileId, Decl)>> = HashMap::new();
-    let mut meta_modules: Vec<(FileId, String, ModuleExport)> = Vec::new();
+    let mut type_defs_by_name: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let mut member_sources: HashMap<_, Vec<_>> = HashMap::new();
+    let mut signature_sources = HashMap::new();
+    let mut global_decls = Vec::new();
+    let mut decls_by_owner_syntax: HashMap<_, Vec<_>> = HashMap::new();
+    let mut meta_modules = Vec::new();
 
     for &file_id in &file_ids {
         if !main_file_ids.contains(&file_id) {
@@ -640,7 +641,7 @@ fn literal_to_enum_value(lit: &LuaLiteralExpr) -> Option<TsEnumValue> {
             emmylua_parser::NumberResult::Int(i) => Some(TsEnumValue::Number(i)),
             _ => None,
         },
-        LuaLiteralToken::String(s) => Some(TsEnumValue::String(s.get_value().to_string())),
+        LuaLiteralToken::String(s) => Some(TsEnumValue::String(s.get_value().clone())),
         _ => None,
     }
 }
@@ -663,13 +664,10 @@ fn build_alias(db: &SemanticDatabase, model: &SemanticModel, def: &TypeDef) -> T
         })
         .collect();
 
-    let ty = def
-        .alias_type
-        .map(|syn| {
-            let lua_ty = model.project_doc_type(def.file_id, syn, &def.generic_params);
-            converter.convert(&lua_ty)
-        })
-        .unwrap_or(TsType::Keyword("any"));
+    let ty = def.alias_type.map_or(TsType::Keyword("any"), |syn| {
+        let lua_ty = model.project_doc_type(def.file_id, syn, &def.generic_params);
+        converter.convert(&lua_ty)
+    });
 
     let _ = ns_prefix;
 

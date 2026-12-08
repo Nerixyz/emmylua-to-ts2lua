@@ -6,6 +6,7 @@ use crate::ir::{
     TsVar,
 };
 
+#[must_use]
 pub fn emit_ts_file(ts_file: &TsFile) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "/** @noSelfInFile */");
@@ -187,7 +188,7 @@ fn emit_enum(out: &mut String, enm: &TsEnum, indent: usize, is_top_level: bool) 
                 let _ = writeln!(out, "{inner_pad}{key} = {n},");
             }
             Some(TsEnumValue::String(s)) => {
-                let _ = writeln!(out, "{inner_pad}{key} = {:?},", s);
+                let _ = writeln!(out, "{inner_pad}{key} = {s:?},");
             }
             None => {
                 let _ = writeln!(out, "{inner_pad}{key},");
@@ -278,6 +279,7 @@ fn render_params(params: &[TsParam], current_ns: Option<&str>) -> String {
         .join(", ")
 }
 
+#[must_use]
 pub fn render_type(ty: &TsType, current_ns: Option<&str>) -> String {
     match ty {
         TsType::Keyword(k) => (*k).to_owned(),
@@ -413,6 +415,7 @@ fn format_member_name(name: &str) -> String {
     }
 }
 
+#[must_use]
 pub fn is_ts_reserved_keyword(name: &str) -> bool {
     matches!(
         name,
@@ -466,6 +469,8 @@ fn is_valid_ts_ident(s: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::ir::{TsEnumMember, TsObjectField};
 
@@ -538,7 +543,7 @@ mod tests {
                     }],
                 }),
             ],
-            nested: Default::default(),
+            nested: BTreeMap::default(),
         };
         ts_file.namespaces.insert("c2".to_string(), ns);
 
